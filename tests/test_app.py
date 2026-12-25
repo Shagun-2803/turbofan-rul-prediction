@@ -1,5 +1,6 @@
 """Tests for the prediction helpers and the Streamlit app."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,16 @@ def test_readme_table_matches_metrics():
     lines = (PROJECT_DIR / "README.md").read_text(encoding="utf-8").replace("**", "").splitlines()
     for name, m in load_metrics().items():
         assert f"| {name} | {m['RMSE']:.2f} | {m['MAE']:.2f} | {m['NASA score']:,.0f} |" in lines
+
+
+def test_readme_fair_comparison_matches_results():
+    """The second README table shows the numbers from reports/challenge_results.json."""
+    lines = (PROJECT_DIR / "README.md").read_text(encoding="utf-8").splitlines()
+    results = json.loads((PROJECT_DIR / "reports" / "challenge_results.json").read_text())
+    for name, m in results.items():
+        rmse = m["RMSE"]
+        assert (f"| {name} | {rmse['mean']:.2f} ({rmse['min']:.2f} to {rmse['max']:.2f}) "
+                f"| {m['MAE']['mean']:.2f} | {m['NASA score']['mean']:,.0f} |") in lines
 
 
 def test_app_runs_and_reacts_to_the_chosen_engine():

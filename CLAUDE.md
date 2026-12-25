@@ -75,6 +75,10 @@ the user to say "next".
   I do with more time?
 - Execute all notebooks: `jupyter nbconvert --to notebook --execute --inplace`.
 
+### 7. Challenge the result (`src/seed_study.py`, `notebooks/05_challenge.ipynb`)
+- Tune XGBoost with cross-validation split by engine, give it 30 cycles of history, compare 5 seeds,
+  and study the worst errors. Report honestly if the LSTM no longer clearly wins.
+
 ### Finish
 Print the final results table, the list of files created, the command to run the
 Streamlit app, and anything that did not work or needs the user's attention.

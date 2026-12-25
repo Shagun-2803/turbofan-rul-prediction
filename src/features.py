@@ -1,4 +1,4 @@
-"""Rolling mean features for the baseline models (Random Forest and XGBoost)."""
+"""Features for the tree models: rolling means, and optional 30-cycle history features."""
 
 import pandas as pd
 
@@ -33,6 +33,42 @@ def add_rolling_features(data, windows=ROLLING_WINDOWS):
         )
         parts.append(means.add_suffix(f"_mean_{window}"))
     return pd.concat(parts, axis=1)
+
+
+HISTORY_WINDOW = 30  # the same amount of history that the LSTM sees
+HISTORY_COLUMNS = BASELINE_COLUMNS + [
+    f"{sensor}_{kind}" for kind in ["mean_30", "std_30", "change_30"] for sensor in FEATURE_COLUMNS
+]
+
+
+def add_history_features(data):
+    """Return a copy of the data with rolling means plus features about the last 30 cycles.
+
+    For every feature sensor we add:
+    - mean_30: the average of the last 30 cycles
+    - std_30: how much the reading jumped around in the last 30 cycles
+    - change_30: the newest 5-cycle average minus the 5-cycle average from 25 cycles ago.
+      If the engine is younger than that, its very first reading is used instead.
+    As before, engines never mix and future cycles are never used.
+    """
+    data = add_rolling_features(data)
+    engines = data.groupby("engine_id")
+
+    rolling = engines[FEATURE_COLUMNS].rolling(HISTORY_WINDOW, min_periods=1)
+    mean_30 = rolling.mean().reset_index(level="engine_id", drop=True)
+    std_30 = rolling.std().reset_index(level="engine_id", drop=True).fillna(0)  # one reading has no spread
+
+    mean_5_columns = [f"{sensor}_mean_5" for sensor in FEATURE_COLUMNS]
+    newest = data[mean_5_columns]
+    oldest = engines[mean_5_columns].shift(HISTORY_WINDOW - 5)
+    oldest = oldest.fillna(engines[mean_5_columns].transform("first"))
+    change_30 = newest - oldest
+    change_30.columns = FEATURE_COLUMNS
+
+    return pd.concat(
+        [data, mean_30.add_suffix("_mean_30"), std_30.add_suffix("_std_30"), change_30.add_suffix("_change_30")],
+        axis=1,
+    )
 
 
 def last_row_per_engine(data):

@@ -2,7 +2,9 @@
 
 import pandas as pd
 
-from src.features import BASELINE_COLUMNS, add_rolling_features, last_row_per_engine
+from src.features import (
+    BASELINE_COLUMNS, HISTORY_COLUMNS, add_history_features, add_rolling_features, last_row_per_engine,
+)
 from src.preprocess import FEATURE_COLUMNS
 
 
@@ -50,3 +52,24 @@ def test_last_row_per_engine():
     last = last_row_per_engine(make_data([1, 1, 1, 2, 2], [1, 2, 3, 4, 5]))
     assert last["engine_id"].tolist() == [1, 2]
     assert last["cycle"].tolist() == [3, 2]
+
+
+def test_history_features_values():
+    """A reading that grows by 1 per cycle: easy to check at cycle 40."""
+    result = add_history_features(make_data([1] * 40, range(1, 41)))
+    last = result.iloc[-1]
+    assert last["sensor_2_mean_30"] == 25.5   # the average of 11 to 40
+    assert last["sensor_2_change_30"] == 25   # 5-cycle average now, minus the one 25 cycles ago
+    assert result["sensor_2_std_30"].iloc[0] == 0
+    assert len(HISTORY_COLUMNS) == 42 + 3 * 14
+    assert result[HISTORY_COLUMNS].notna().all().all()
+
+
+def test_history_features_have_no_leakage():
+    """Adding another engine or changing a future cycle must not change earlier rows."""
+    alone = add_history_features(make_data([1] * 35, range(35)))
+    with_other = add_history_features(make_data([1] * 35 + [2] * 3, [*range(35), 500, 600, 700]))
+    pd.testing.assert_frame_equal(alone, with_other.iloc[:35])
+    assert with_other["sensor_2_change_30"].iloc[35] == 0
+    future_changed = add_history_features(make_data([1] * 35, [*range(34), 999]))
+    pd.testing.assert_frame_equal(alone.iloc[:34], future_changed.iloc[:34])
